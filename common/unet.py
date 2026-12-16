@@ -29,11 +29,13 @@ needs no architectural surgery — only classifier-free-guidance logic, which
 is NOT here (no null token, no label dropout: forbidden content for U0.L4).
 
 INTERIOR LAWS (the U0.T2 recipe card, unchanged; U0.T4 @sec-unet):
-    GroupNorm (never BatchNorm — a generative model is sampled one at a
-    time, so batch statistics would make one sample depend on the others),
-    SiLU, and zero-initialization of every residual branch's last
-    convolution plus every FiLM projection. At initialization this network
-    is exactly the zero function, and it ignores t. Both are asserted by the
+    GroupNorm (never BatchNorm — a training batch mixes samples at t near 0
+    and t near 1, and batch statistics would couple exactly what the model
+    must keep apart; U0.T2), SiLU, and ONE exactly-zero layer: the final
+    output convolution `conv_out`. Every residual branch's last convolution
+    and every FiLM projection start SMALL, not zero (SMALL_INIT_STD). At
+    initialization the network is exactly the zero function, while its
+    internal modulation already depends on t. Both facts are asserted by the
     U0.L4 Part C rituals.
 
 EXTENSION DISCIPLINE (the U0.L2 lesson, applied to a second artifact): the
@@ -130,9 +132,10 @@ class ResBlock(nn.Module):
 
         h <- (1 + gamma(c)) * norm(h) + beta(c)
 
-    Writing `1 + gamma` rather than `gamma` means gamma = 0 is "no
-    modulation"; with the projection zero-initialized, the block begins life
-    ignoring its conditioning signal and learns to use it.
+    Writing `1 + gamma` rather than `gamma` means gamma = beta = 0 is "no
+    modulation"; with a SMALL projection the block begins life close to
+    ignoring its conditioning signal, and the dependence is still measurable
+    at step 0 (see the comment in __init__).
     """
 
     def __init__(
@@ -252,9 +255,10 @@ def timestep_embedding(t: torch.Tensor, dim: int) -> torch.Tensor:
 
     The factor 1000 is the ONLY rescale, and it is deliberate: reference
     implementations were calibrated to a discrete schedule of about a
-    thousand steps, so multiplying by 1000 here — and nowhere else — makes
-    this from-scratch ladder produce the same numbers as DiT/ADM. A later
-    cross-check against a library then reports real bugs instead of
+    thousand steps, so multiplying by 1000 here — and nowhere else — gives
+    this from-scratch ladder the same frequencies and argument scale as
+    DiT/ADM. Those put the cosine half first, so a cross-check against a
+    library swaps the two halves first; then it reports real bugs instead of
     convention differences. Outside this function t is a float in [0,1]
     everywhere, and the FM arrow is untouched.
     """

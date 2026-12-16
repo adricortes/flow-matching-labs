@@ -58,10 +58,10 @@ def set_seed(seed: int) -> None:
 def seed_worker(worker_id: int) -> None:
     """DataLoader worker_init_fn: derive per-worker seeds from torch's.
 
-    Without this (and an explicit generator on the DataLoader), the SAME
-    config run with num_workers 0 vs 4 produces different batch orders —
-    reproducibility that depends on a performance setting is not
-    reproducibility (U0.L2 notes §D).
+    The shuffle order is set in the main process by the DataLoader's
+    `generator`, not here, and it does not depend on num_workers. This hook
+    seeds python and NumPy inside each worker, so a RANDOM transform run in
+    a worker is reproducible too (U0.L2 notes §D).
     """
     worker_seed = torch.initial_seed() % 2**32
     np.random.seed(worker_seed)

@@ -490,9 +490,10 @@ def bpd(log_prob_nats_per_example, num_dims: int) -> float:
 
     `log_prob_nats_per_example` is a VECTOR: one log-probability per example,
     in nats. `num_dims` is d, the dimension of one example (784 for MNIST).
-    Lower is better. The quantity is a compression rate: the average number
-    of bits per dimension needed to encode a test example under a code built
-    from the model.
+    Lower is better. On discrete data the quantity is a compression rate:
+    the average number of bits per dimension needed to encode a test example
+    under a code built from the model. For a density it can be negative and
+    is a code length only after dequantization (U1).
 
     **Why a vector and not a scalar.** The earlier signature took "the total
     log likelihood", which is ambiguous between a sum over the batch and a

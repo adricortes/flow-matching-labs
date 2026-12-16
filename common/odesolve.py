@@ -189,7 +189,9 @@ def _error_norm(
     governs where it passes through zero.
 
     ONE STEP SIZE FOR THE WHOLE BATCH. The RMS runs over every element of the
-    batched state, so the controller serves the hardest sample in the batch.
+    batched state, so one step size serves the whole batch. The error is
+    averaged: one sample's own scaled error can exceed the tolerance while
+    the batch passes (U2.L1 measures it; a max norm would bound each sample).
     That is what `torchdiffeq` and `diffrax` do too, and it is the honest
     choice: a per-sample step size would make NFE a per-sample quantity and
     the batch would stop being a batch.
