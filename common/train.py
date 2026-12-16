@@ -307,8 +307,10 @@ class Trainer:
         Prove it with the round-trip assert (U0.L2 notes §C): train one
         epoch -> save -> load into a fresh Trainer -> evaluate -> the val
         loss must come back identical (|delta| < 1e-6, fixed seed, same
-        machine). `python train_cifar.py --selftest-resume` runs exactly
-        that gate.
+        machine), and so must the state the next step reads: epoch, LR,
+        scheduler step, Adam moments. The val loss alone cannot see a
+        dropped optimizer or scheduler. `python train_cifar.py
+        --selftest-resume` runs exactly that gate.
         """
         # --- SOLUTION: TODO C.2 (checkpoint part) --------------------------
         # ORDER IS LOAD-BEARING. The scheduler must exist BEFORE the

@@ -7,7 +7,9 @@ Gates:
     python train_cifar.py --config configs/smoke.yaml                  # short run
     python train_cifar.py --config configs/smoke.yaml --selftest-resume
         # TODO C.2's round-trip assert: train 1 epoch -> save -> load into
-        # a fresh Trainer -> evaluate -> val loss identical (<1e-6)
+        # a fresh Trainer -> evaluate -> val loss identical (<1e-6), AND the
+        # state the next step reads is identical (epoch, LR, scheduler step,
+        # Adam moments, LR one step later)
 
 TODO map (ids match the U0.L2 notes and deck):
     A.1 (config part)     — load_config + build(cfg), here
@@ -302,7 +304,8 @@ def selftest_resume(cfg: Config, config_path: Path) -> None:
     # A FRESH process in miniature: new model/opt/sched, then restore.
     # Scheduler exists BEFORE optimizer state loads (order is load-bearing
     # — see resume_from_ckpt).
-    model, opt, sched = build(cfg, total_steps=1 * 10**9)
+    train_loader, _ = make_loaders(cfg.data, cfg.seed)
+    model, opt, sched = build(cfg, total_steps=1 * len(train_loader))  # the SAME schedule
     fresh = Trainer(
         model, opt, nn.CrossEntropyLoss(), device,
         ckpt_dir=Path("runs") / cfg.run_name, sched=sched,
@@ -313,6 +316,28 @@ def selftest_resume(cfg: Config, config_path: Path) -> None:
 
     delta = abs(val_before - val_after)
     assert delta < 1e-6, f"round trip broke: |delta| = {delta:.3e}"
+
+    # The val loss reads only the weights and the BatchNorm buffers, so a resume
+    # that drops the optimizer, the scheduler or the epoch passes it (Codex
+    # review, 2026-12-16). Compare the state the NEXT training step reads.
+    assert fresh.epoch == trainer.epoch, (
+        f"epoch {fresh.epoch} after resume, {trainer.epoch} before")
+    for i, (g_old, g_new) in enumerate(zip(trainer.opt.param_groups, fresh.opt.param_groups)):
+        assert g_new["lr"] == g_old["lr"], (
+            f"param group {i}: LR {g_new['lr']:.3e} after resume, {g_old['lr']:.3e} before "
+            "(optimizer state not loaded, or the scheduler built after it was loaded)")
+    assert fresh.sched.last_epoch == trainer.sched.last_epoch, (
+        f"scheduler at step {fresh.sched.last_epoch} after resume, {trainer.sched.last_epoch} before")
+    s_old, s_new = trainer.opt.state_dict()["state"], fresh.opt.state_dict()["state"]
+    assert s_old and s_new.keys() == s_old.keys(), "optimizer state not restored: Adam moments missing"
+    for k, st in s_old.items():
+        for name, t in st.items():
+            assert torch.equal(torch.as_tensor(t).cpu(), torch.as_tensor(s_new[k][name]).cpu()), (
+                f"optimizer state '{name}' of parameter {k} differs after resume")
+    trainer.sched.step()
+    fresh.sched.step()
+    assert fresh.sched.get_last_lr() == trainer.sched.get_last_lr(), (
+        "the LR one step after resume differs: the scheduler state was not restored")
     print(f"resume round-trip PASS: |delta| = {delta:.3e} "
           f"(epoch {fresh.epoch} restored)")
     # --- END SOLUTION (C.2 gate) ---
